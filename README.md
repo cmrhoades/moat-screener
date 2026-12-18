@@ -21,6 +21,8 @@ Upload a spreadsheet of tickers → get one table with, for each stock:
 
 Upload a `.csv` or `.xlsx` with a `Ticker` column (see `sample_tickers.csv`). Optional `Price` column overrides fetched prices.
 
+**My portfolio tab:** type your holdings' tickers (commas or spaces) to run the same analysis in a separate table. After running, bookmark the page — the URL remembers your tickers.
+
 ## How the numbers are built
 
 - **ROIC** = operating income × (1 − tax rate) ÷ (total debt + shareholders' equity), each fiscal year. Cash isn't subtracted, so cash-rich companies aren't flattered. Tax rate is clamped 0–50% to neutralize one-offs (e.g. 2017 Tax Act).

@@ -35,12 +35,7 @@ with st.sidebar:
     st.caption("No account or payment needed. Financials come from companies' 10-K filings "
                "on SEC EDGAR; prices from Yahoo Finance.")
 
-# ---- upload ----------------------------------------------------------------
-up = st.file_uploader("Upload a spreadsheet of tickers (.csv or .xlsx)", type=["csv", "xlsx", "xls"])
-st.caption("Put tickers in a column named **Ticker** or **Symbol** (otherwise the first column is used). "
-           "Optional: add a **Price** column to use your own prices instead of fetching them.")
-
-
+# ---- helpers ---------------------------------------------------------------
 def read_tickers(file) -> tuple[list[str], dict]:
     df = pd.read_csv(file) if file.name.lower().endswith(".csv") else pd.read_excel(file)
     cols = {str(c).lower().strip(): c for c in df.columns}
@@ -55,15 +50,18 @@ def read_tickers(file) -> tuple[list[str], dict]:
     return list(df["_t"]), prices
 
 
-tickers, price_overrides = read_tickers(up) if up else ([], {})
-if tickers:
-    st.write(f"**{len(tickers)} tickers:** " + ", ".join(tickers[:40]) + (" …" if len(tickers) > 40 else ""))
 
-run = st.button("Run analysis", type="primary", disabled=not (tickers and "@" in (contact or "")))
-if tickers and "@" not in (contact or ""):
-    st.info("Enter your email in the sidebar to run.")
+def parse_typed(text: str) -> list[str]:
+    """'AAPL, msft  V\nCOST' -> ['AAPL', 'MSFT', 'V', 'COST']"""
+    out = []
+    for t in text.replace(",", " ").replace(";", " ").split():
+        t = t.strip().upper().lstrip("$")
+        if t and t not in out and len(t) <= 20:
+            out.append(t)
+    return out
 
-if run:
+
+def run_analysis(tickers, price_overrides, key):
     sec = SecClient(contact)
     rows, bar, status = [], st.progress(0.0), st.empty()
     for i, t in enumerate(tickers, 1):
@@ -74,10 +72,9 @@ if run:
             rows.append({"ticker": t, "valuation": "Error", "notes": [friendly_error(e)]})
         bar.progress(i / len(tickers))
     status.write(f"Done — {len(rows)} stocks analyzed.")
-    st.session_state["results"] = rows
-    st.session_state["run_at"] = pd.Timestamp.now().strftime("%b %d, %Y %I:%M %p")
+    st.session_state[key] = {"rows": rows, "run_at": pd.Timestamp.now().strftime("%b %d, %Y %I:%M %p")}
 
-# ---- results ---------------------------------------------------------------
+
 VAL_ORDER = ["Strongly Undervalued", "Probably Undervalued", "Fairly Valued",
              "Probably Overvalued", "Strongly Overvalued"]
 
@@ -122,9 +119,13 @@ def _color(v):
             "Strongly Overvalued": "background-color:#f8d7da"}.get(v, "")
 
 
-if "results" in st.session_state:
-    table = build_table(st.session_state["results"])
-    st.subheader(f"Results · {st.session_state['run_at']}")
+
+def show_results(key, file_prefix):
+    if key not in st.session_state:
+        return
+    res = st.session_state[key]
+    table = build_table(res["rows"])
+    st.subheader(f"Results · {res['run_at']}")
 
     c1, c2, c3 = st.columns(3)
     both = table[(table["ROIC test (≥10%)"] == "Pass") & (table["Erosion test"] == "Pass")]
@@ -132,7 +133,7 @@ if "results" in st.session_state:
     c2.metric("…and undervalued", int(both["Valuation"].isin(VAL_ORDER[:2]).sum()))
     c3.metric("…and fairly valued", int((both["Valuation"] == "Fairly Valued").sum()))
 
-    only_pass = st.toggle("Show only stocks passing both ROIC tests")
+    only_pass = st.toggle("Show only stocks passing both ROIC tests", key=f"{key}_toggle")
     view = both if only_pass else table
 
     money = {c: "${:,.2f}" for c in ["Price", "IV bear", "IV base", "IV bull"]}
@@ -151,11 +152,44 @@ if "results" in st.session_state:
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:
         table.to_excel(xw, index=False, sheet_name="Results")
-    st.download_button("Download results (.xlsx)", buf.getvalue(),
-                       file_name=f"moat_screener_{pd.Timestamp.now():%Y%m%d}.xlsx")
+    st.download_button("Download results (.xlsx)", buf.getvalue(), key=f"{key}_dl",
+                       file_name=f"{file_prefix}_{pd.Timestamp.now():%Y%m%d}.xlsx")
 
     with st.expander("Per-stock detail (ROIC & FCF history)"):
-        pick = st.selectbox("Stock", [r["ticker"] for r in st.session_state["results"]])
-        r = next(r for r in st.session_state["results"] if r["ticker"] == pick)
+        pick = st.selectbox("Stock", [r["ticker"] for r in res["rows"]], key=f"{key}_pick")
+        r = next(r for r in res["rows"] if r["ticker"] == pick)
         st.json({k: v for k, v in r.items() if k not in ("notes",)} | {"notes": r.get("notes", [])},
                 expanded=False)
+
+
+has_email = "@" in (contact or "")
+tab_screen, tab_port = st.tabs(["📄 Screener (spreadsheet)", "💼 My portfolio"])
+
+# ---- tab 1: spreadsheet screener ----------------------------------------------
+with tab_screen:
+    up = st.file_uploader("Upload a spreadsheet of tickers (.csv or .xlsx)", type=["csv", "xlsx", "xls"])
+    st.caption("Put tickers in a column named **Ticker** or **Symbol** (otherwise the first column is used). "
+               "Optional: add a **Price** column to use your own prices instead of fetching them.")
+    tickers, price_overrides = read_tickers(up) if up else ([], {})
+    if tickers:
+        st.write(f"**{len(tickers)} tickers:** " + ", ".join(tickers[:40]) + (" …" if len(tickers) > 40 else ""))
+    if st.button("Run analysis", type="primary", disabled=not (tickers and has_email), key="run_screen"):
+        run_analysis(tickers, price_overrides, "results")
+    if tickers and not has_email:
+        st.info("Enter your email in the sidebar to run.")
+    show_results("results", "moat_screener")
+
+# ---- tab 2: my portfolio --------------------------------------------------------
+with tab_port:
+    saved = st.query_params.get("portfolio", "")
+    typed = st.text_area("Type your portfolio's tickers", value=saved.replace(",", ", "),
+                         placeholder="e.g. AAPL, VEEV, JKHY, EXPD", height=80)
+    st.caption("Separate with commas or spaces. After you run it, bookmark this page — "
+               "the link remembers your tickers.")
+    port = parse_typed(typed)
+    if st.button("Analyze my portfolio", type="primary", disabled=not (port and has_email), key="run_port"):
+        st.query_params["portfolio"] = ",".join(port)
+        run_analysis(port, {}, "portfolio_results")
+    if port and not has_email:
+        st.info("Enter your email in the sidebar to run.")
+    show_results("portfolio_results", "my_portfolio")
