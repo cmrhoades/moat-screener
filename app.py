@@ -108,8 +108,8 @@ def build_table(rows) -> pd.DataFrame:
         "Margin of safety %": df["margin_of_safety"] * 100,
         "IV bear": df["iv_bear"], "IV base": df["iv_base"], "IV bull": df["iv_bull"],
         "Market-implied 10-yr FCF CAGR %": df["implied_fcf_cagr_10y"] * 100,
-        "Actual 5-yr FCF CAGR %": df["actual_fcf_cagr_5y"] * 100,
-        "Actual 5-yr revenue CAGR %": df["revenue_cagr_5y"] * 100,
+        "Actual 5-yr FCF CAGR %*": df["actual_fcf_cagr_5y"] * 100,
+        "Actual 5-yr revenue CAGR %*": df["revenue_cagr_5y"] * 100,
         "YTD period": df["ytd_period"],
         "YTD FCF $M": df["ytd_fcf"] / 1e6,
         "YTD FCF year ago $M": df["ytd_fcf_prior"] / 1e6,
@@ -146,8 +146,8 @@ def show_results(key, file_prefix):
 
     money = {c: "${:,.2f}" for c in ["Price", "IV bear", "IV base", "IV bull"]}
     pct = {c: "{:,.1f}%" for c in ["ROIC 7-yr avg %", "Margin of safety %",
-                                    "Market-implied 10-yr FCF CAGR %", "Actual 5-yr FCF CAGR %",
-                                    "Actual 5-yr revenue CAGR %", "YTD FCF YoY %"]}
+                                    "Market-implied 10-yr FCF CAGR %", "Actual 5-yr FCF CAGR %*",
+                                    "Actual 5-yr revenue CAGR %*", "YTD FCF YoY %"]}
     millions = {c: "${:,.0f}" for c in ["YTD FCF $M", "YTD FCF year ago $M"]}
     styled = (view.style.format({**money, **pct, **millions, "Erosion ratio": "{:.2f}x"}, na_rep="—")
               .map(_color, subset=["ROIC test (≥10%)", "Erosion test", "Valuation"]))
@@ -155,7 +155,8 @@ def show_results(key, file_prefix):
 
     st.caption("**Margin of safety** = (base IV − price) ÷ base IV; positive = cheaper than base case. "
                "**Market-implied CAGR** = the 10-yr FCF growth today's price requires (8% discount, 2.5% terminal). "
-               "If it's above the actual 5-yr CAGR, the market expects acceleration.")
+               "If it's above the actual 5-yr CAGR, the market expects acceleration. "
+               "**\\*** If the starting year was negative, the CAGR uses a shorter window (min 3 yrs) — Notes says which.")
 
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:

@@ -102,18 +102,31 @@ def implied_cagr(fcf, cash, debt, shares, price):
     return (lo + hi) / 2
 
 
-def actual_cagr(fcf_by_year: dict[int, float | None], years=ACTUAL_CAGR_YEARS):
+MIN_CAGR_YEARS = 3
+
+
+def actual_cagr(fcf_by_year: dict[int, float | None], years=ACTUAL_CAGR_YEARS, what="FCF"):
+    """CAGR from `years` ago to the latest year. If the starting year is missing or
+    negative, shorten the window (down to 3 yrs) to the nearest positive year.
+    Returns (cagr, note); note explains a shortened window or why it's blank."""
     ys = sorted(y for y, v in fcf_by_year.items() if v is not None)
     if not ys:
-        return None, "No FCF history"
+        return None, f"No {what} history"
     end_y = ys[-1]
-    start_y = end_y - years
-    start, end = fcf_by_year.get(start_y), fcf_by_year[end_y]
-    if start is None:
-        return None, f"No FCF for {start_y}"
-    if start <= 0 or end <= 0:
-        return None, f"FCF negative in {start_y} or {end_y}"
-    return (end / start) ** (1 / years) - 1, None
+    end = fcf_by_year[end_y]
+    if end <= 0:
+        return None, f"{what} negative in latest year ({end_y})"
+    first_y = end_y - years
+    for n in range(years, MIN_CAGR_YEARS - 1, -1):
+        start = fcf_by_year.get(end_y - n)
+        if start is not None and start > 0:
+            cagr = (end / start) ** (1 / n) - 1
+            if n == years:
+                return cagr, None
+            v = fcf_by_year.get(first_y)
+            why = "missing" if v is None else "negative"
+            return cagr, f"{what} CAGR uses {n} yrs, {end_y - n}–{end_y} ({first_y} {what} {why})"
+    return None, f"{what} negative or missing in {first_y}–{end_y - MIN_CAGR_YEARS}"
 
 
 @dataclass
@@ -154,14 +167,14 @@ def analyze(x: Inputs) -> dict:
     cagr, why = actual_cagr(x.fcf_by_year)
     row["actual_fcf_cagr_5y"] = cagr
     if why:
-        row["notes"].append("5-yr CAGR: " + why)
+        row["notes"].append(why)
     row["ytd_fcf"], row["ytd_fcf_prior"], row["ytd_fcf_yoy"] = x.ytd_fcf, x.ytd_fcf_prior, x.ytd_fcf_yoy
     row["ytd_period"] = (f"{x.ytd_months} mo to {x.ytd_end.isoformat()}"
                          if hasattr(x.ytd_end, "isoformat") else None)
-    rcagr, rwhy = actual_cagr(x.revenue_by_year)
+    rcagr, rwhy = actual_cagr(x.revenue_by_year, what="revenue")
     row["revenue_cagr_5y"] = rcagr
     if rwhy and x.revenue_by_year:
-        row["notes"].append("Revenue CAGR: " + rwhy.replace("FCF", "revenue"))
+        row["notes"].append(rwhy)
 
     row["valuation"], row["margin_of_safety"], row["implied_fcf_cagr_10y"] = "N/A", None, None
     for s in SCENARIOS:

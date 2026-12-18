@@ -211,3 +211,12 @@ def test_ytd_works_when_recent_capex_untagged_veev_style():
                 _fact(f"{y}-01-01", f"{y}-{['03-31','06-30','09-30'][i]}", sum(q[:i + 1]), form="10-Q"))
     cur, prior, yoy, end, months, note = ytd_fcf_yoy(fx)     # capex only exists in old 10-Ks
     assert (cur, prior, months) == (420, 350, 9) and round(yoy, 2) == 0.2 and "capex" in note
+
+
+def test_cagr_shortens_window_past_negative_start():
+    fcf = {2020: -50, 2021: 100, 2022: 120, 2023: 140, 2024: 150, 2025: 200}
+    cagr, note = A.actual_cagr(fcf)
+    assert round(cagr, 4) == round(2 ** (1 / 4) - 1, 4)
+    assert "4 yrs" in note and "2020" in note and "negative" in note
+    assert A.actual_cagr({2020: -5, 2021: -1, 2022: -1, 2023: 10, 2025: 20})[0] is None   # < 3 yrs
+    assert A.actual_cagr({2020: 10, 2025: -3})[0] is None                                   # latest negative
