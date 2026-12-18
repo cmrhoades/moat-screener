@@ -17,6 +17,7 @@ from __future__ import annotations
 import io
 import json
 import time
+import urllib.error
 import urllib.request
 from datetime import date
 
@@ -320,10 +321,45 @@ BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 
 
 def _web(url: str, timeout=15) -> bytes:
+    """GET that looks like a real Chrome browser (curl_cffi), which gets past most of
+    the blocks quote sites put on cloud servers; plain urllib as a fallback."""
+    try:
+        from curl_cffi import requests as creq
+    except ImportError:
+        creq = None
+    if creq is not None:
+        r = creq.get(url, impersonate="chrome", timeout=timeout)
+        if r.status_code != 200:
+            raise urllib.error.HTTPError(url, r.status_code, "blocked", None, None)
+        return r.content
     req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA, "Accept": "*/*",
                                                "Accept-Language": "en-US,en;q=0.9"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+FMP_KEY = {"key": ""}    # optional; set from the app's sidebar / Streamlit secrets
+
+
+def set_fmp_key(key: str):
+    FMP_KEY["key"] = (key or "").strip()
+
+
+def price_fmp(t: str):
+    """Financial Modeling Prep (free key, 250 calls/day). Built for API use, so it
+    doesn't block cloud servers."""
+    k = FMP_KEY["key"]
+    if not k:
+        raise LookupError("no key")
+    for url in (f"https://financialmodelingprep.com/stable/quote-short?symbol={t}&apikey={k}",
+                f"https://financialmodelingprep.com/api/v3/quote-short/{t}?apikey={k}"):
+        try:
+            d = json.loads(_web(url))
+            if isinstance(d, list) and d and d[0].get("price"):
+                return float(d[0]["price"])
+        except Exception as e:
+            err = e
+    raise locals().get("err") or LookupError("no data")
 
 
 def price_yahoo_chart(t: str):
@@ -357,7 +393,7 @@ def price_yfinance(t: str):
     return float(p) if p else None
 
 
-PRICE_SOURCES = [("Yahoo", price_yahoo_chart), ("Nasdaq", price_nasdaq),
+PRICE_SOURCES = [("FMP", price_fmp), ("Yahoo", price_yahoo_chart), ("Nasdaq", price_nasdaq),
                  ("Stooq", price_stooq), ("yfinance", price_yfinance)]
 _preferred = []   # source that worked last time goes first
 
@@ -372,6 +408,8 @@ def get_price(ticker: str, contact: str = ""):
     order = _preferred + [s for s in PRICE_SOURCES if s not in _preferred]
     errors = []
     for name, fn in order:
+        if name == "FMP" and not FMP_KEY["key"]:
+            continue
         try:
             p = fn(t)
             if p and p > 0:

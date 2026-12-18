@@ -11,7 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from engine import analysis as A
-from engine.data import SecClient, fetch, friendly_error
+from engine.data import SecClient, fetch, friendly_error, set_fmp_key
 
 st.set_page_config(page_title="Moat Screener", page_icon="📈", layout="wide")
 st.title("Moat Screener")
@@ -32,8 +32,13 @@ with st.sidebar:
     contact = st.text_input("Your email", value=os.environ.get("SEC_CONTACT") or _secret("SEC_CONTACT"),
                             help="The SEC asks anyone using its free data to identify themselves "
                                  "with an email. It's only sent to sec.gov.")
+    fmp = st.text_input("FMP API key (optional, for prices)", type="password",
+                        value=os.environ.get("FMP_API_KEY") or _secret("FMP_API_KEY"),
+                        help="Free key from financialmodelingprep.com. Only needed if prices come back "
+                             "blank — free price sites often block cloud servers.")
+    set_fmp_key(fmp)
     st.caption("No account or payment needed. Financials come from companies' 10-K filings "
-               "on SEC EDGAR; prices from Yahoo Finance.")
+               "on SEC EDGAR; prices from Yahoo Finance (or FMP if you add a key).")
 
 # ---- helpers ---------------------------------------------------------------
 def read_tickers(file) -> tuple[list[str], dict]:
@@ -85,6 +90,9 @@ def build_table(rows) -> pd.DataFrame:
               "implied_fcf_cagr_10y", "actual_fcf_cagr_5y", "revenue_cagr_5y", "ytd_fcf", "ytd_fcf_prior", "ytd_fcf_yoy", "ytd_period", "fcf_source", "notes"]:
         if c not in df:
             df[c] = None
+    num = ["price", "roic_7yr_avg", "erosion_ratio", "margin_of_safety", "iv_bear", "iv_base", "iv_bull",
+           "implied_fcf_cagr_10y", "actual_fcf_cagr_5y", "revenue_cagr_5y", "ytd_fcf", "ytd_fcf_prior", "ytd_fcf_yoy"]
+    df[num] = df[num].apply(pd.to_numeric, errors="coerce")
     df["notes"] = df["notes"].apply(lambda n: "; ".join(n) if isinstance(n, list) else (n or ""))
     df["_rank"] = df["valuation"].apply(lambda v: VAL_ORDER.index(v) if v in VAL_ORDER else 9)
     df = df.sort_values(["_rank", "margin_of_safety"], ascending=[True, False])

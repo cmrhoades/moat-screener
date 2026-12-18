@@ -182,3 +182,20 @@ def test_ytd_negative_prior_gives_note():
     _add_quarters(fx, 2026, [80], [20], "2026-05-01")
     cur, prior, yoy, end, months, note = ytd_fcf_yoy(fx)
     assert cur == 60 and prior == -40 and yoy is None and "negative" in note
+
+
+def test_price_falls_through_sources_and_fmp_needs_key():
+    import engine.data as D
+    D._preferred.clear()
+    calls = []
+    def bad(t): calls.append("bad"); raise OSError("blocked")
+    def good(t): calls.append("good"); return 123.4
+    old = D.PRICE_SOURCES[:]
+    try:
+        D.set_fmp_key("")
+        D.PRICE_SOURCES[:] = [("FMP", bad), ("Yahoo", bad), ("Nasdaq", good)]
+        assert D.get_price("x") == (123.4, "Nasdaq")
+        assert calls == ["bad", "good"]                 # FMP skipped without a key
+    finally:
+        D.PRICE_SOURCES[:] = old
+        D._preferred.clear()

@@ -12,7 +12,7 @@ Upload a spreadsheet of tickers → get one table with, for each stock:
 | Actual 5-yr revenue CAGR | Revenue growth over the last 5 fiscal years |
 | YTD FCF YoY | Year-to-date FCF from the latest 10-Q/10-K vs. the same period a year earlier |
 
-**Free data, no account:** financials from SEC EDGAR (companies' 10-K filings), prices from Yahoo Finance (Stooq as backup). The only thing you enter is your email — the SEC asks every user of its data to identify themselves.
+**Free data, no account:** financials from SEC EDGAR (companies' 10-K filings), prices from Yahoo Finance with backups (add a free FMP API key as `FMP_API_KEY` in Streamlit secrets if prices come back blank). The only thing you enter is your email — the SEC asks every user of its data to identify themselves.
 
 ## Use it
 
