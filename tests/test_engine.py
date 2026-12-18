@@ -220,3 +220,16 @@ def test_cagr_shortens_window_past_negative_start():
     assert "4 yrs" in note and "2020" in note and "negative" in note
     assert A.actual_cagr({2020: -5, 2021: -1, 2022: -1, 2023: 10, 2025: 20})[0] is None   # < 3 yrs
     assert A.actual_cagr({2020: 10, 2025: -3})[0] is None                                   # latest negative
+
+
+def test_scenarios_from_actual_cagr():
+    sc = A.scenarios(0.15)
+    assert [round(sc[k][0], 4) for k in ("bear", "base", "bull")] == [0.105, 0.15, 0.195]
+    assert A.scenarios(0.315)["base"][0] == 0.15 and "capped" in A.scenarios(0.315)["_basis"]
+    assert A.scenarios(-0.05)["bull"][0] == 0.0
+    assert A.scenarios(None)["base"] == (0.07, 0.025)
+    # analyze uses them: 10%/yr FCF history -> base IV at 10% growth
+    r = A.analyze(A.Inputs("T", price=50, fcf=161.051, shares=10,
+                           fcf_by_year={2020: 100, 2025: 161.051}))
+    assert round(r["growth_base"], 4) == 0.10 and round(r["growth_bear"], 4) == 0.07
+    assert round(r["iv_base"], 2) == round(A.intrinsic_value_per_share(161.051, 0, 0, 10, 0.10, 0.025), 2)

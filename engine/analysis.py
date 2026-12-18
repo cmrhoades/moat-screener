@@ -3,7 +3,8 @@
 Criteria (Nov 2026 version):
   ROIC test     : average ROIC over the last 7 fiscal years >= 10%
   Erosion test  : avg ROIC (most recent 5 yrs) >= 0.80 x avg ROIC (prior 5 yrs)
-  Valuation     : 3-scenario DCF (bear/base/bull), price vs intrinsic value
+  Valuation     : 3-scenario DCF, price vs intrinsic value. Base growth = actual 5-yr
+                  FCF CAGR (0-15%), bear = base x 0.7, bull = base x 1.3
   Implied CAGR  : FCF growth the current price bakes in (8% discount, 2.5% terminal)
   Actual CAGR   : FCF growth over the last 5 fiscal years
   Revenue CAGR  : revenue growth over the last 5 fiscal years
@@ -20,7 +21,13 @@ EROSION_RATIO_MIN = 0.80
 EROSION_MIN_PER_HALF = 4     # need at least 4 reported years in each 5-yr half
 
 DISCOUNT = 0.08
-SCENARIOS = {                # name: (10-yr FCF growth, terminal growth)
+# Valuation growth: base = the company's own actual 5-yr FCF CAGR (capped/floored),
+# bear = base x 0.7, bull = base x 1.3. Stocks with no usable CAGR use SCENARIOS below.
+SPREAD = 0.30
+BASE_GROWTH_CAP = 0.15
+BASE_GROWTH_FLOOR = 0.0
+TERMINALS = {"bear": 0.02, "base": 0.025, "bull": 0.03}
+SCENARIOS = {                # fallback — name: (10-yr FCF growth, terminal growth)
     "bear": (0.03, 0.02),
     "base": (0.07, 0.025),
     "bull": (0.095, 0.03),
@@ -64,6 +71,25 @@ def erosion_test(roic_by_year: dict[int, float | None]) -> dict:
         out["erosion_test"] = "Pass" if rr >= EROSION_RATIO_MIN * ro else "Fail"
     else:  # older average was negative: just require improvement
         out["erosion_test"] = "Pass" if rr >= ro else "Fail"
+    return out
+
+
+# ---- scenarios -------------------------------------------------------------
+def scenarios(actual_cagr_5y):
+    """{bear/base/bull: (growth, terminal), '_basis': label} from the 5-yr FCF CAGR."""
+    if actual_cagr_5y is None:
+        out = dict(SCENARIOS)
+        out["_basis"] = "Default 3/7/9.5% (no 5-yr CAGR)"
+        return out
+    base = min(max(actual_cagr_5y, BASE_GROWTH_FLOOR), BASE_GROWTH_CAP)
+    out = {"bear": (base * (1 - SPREAD), TERMINALS["bear"]),
+           "base": (base, TERMINALS["base"]),
+           "bull": (base * (1 + SPREAD), TERMINALS["bull"])}
+    if base != actual_cagr_5y:
+        which = "capped" if actual_cagr_5y > BASE_GROWTH_CAP else "floored"
+        out["_basis"] = f"5-yr CAGR {which} at {base:.0%}"
+    else:
+        out["_basis"] = "5-yr FCF CAGR"
     return out
 
 
@@ -186,8 +212,12 @@ def analyze(x: Inputs) -> dict:
         row["valuation"] = "N/A (negative FCF)"
         return row
 
+    scen = scenarios(cagr)
+    row["growth_basis"] = scen.pop("_basis")
+    for s, (g, _) in scen.items():
+        row[f"growth_{s}"] = g
     ivs = {s: intrinsic_value_per_share(x.fcf, x.cash, x.debt, x.shares, g, t)
-           for s, (g, t) in SCENARIOS.items()}
+           for s, (g, t) in scen.items()}
     for s, v in ivs.items():
         row[f"iv_{s}"] = v
     row["valuation"] = bucket(x.price, ivs["bear"], ivs["base"], ivs["bull"])

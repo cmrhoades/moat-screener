@@ -6,7 +6,7 @@ Upload a spreadsheet of tickers → get one table with, for each stock:
 |---|---|
 | ROIC test | Average ROIC over the last 7 fiscal years ≥ 10% |
 | Erosion test | Avg ROIC of the most recent 5 yrs ≥ 0.80 × avg of the prior 5 yrs |
-| Valuation | Price vs. bear/base/bull DCF (8% discount; 3%/7%/9.5% growth; 2%/2.5%/3% terminal) |
+| Valuation | Price vs. bear/base/bull DCF (8% discount). Base growth = the stock's actual 5-yr FCF CAGR, capped at 15% and floored at 0%; bear = base × 0.7, bull = base × 1.3; terminal 2%/2.5%/3%. No usable CAGR → 3%/7%/9.5%. |
 | Market-implied 10-yr FCF CAGR | Growth today's price requires (8% discount, 2.5% terminal) |
 | Actual 5-yr FCF CAGR | Free cash flow growth over the last 5 fiscal years |
 | Actual 5-yr revenue CAGR | Revenue growth over the last 5 fiscal years |

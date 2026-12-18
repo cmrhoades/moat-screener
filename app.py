@@ -16,7 +16,8 @@ from engine.data import SecClient, fetch, friendly_error, set_fmp_key
 st.set_page_config(page_title="Moat Screener", page_icon="📈", layout="wide")
 st.title("Moat Screener")
 st.caption(f"ROIC 7-yr avg ≥ {A.ROIC_AVG_MIN:.0f}% · Erosion: recent 5-yr avg ≥ "
-           f"{A.EROSION_RATIO_MIN:.0%} of prior 5 · DCF at {A.DISCOUNT:.0%} · "
+           f"{A.EROSION_RATIO_MIN:.0%} of prior 5 · DCF at {A.DISCOUNT:.0%}, base growth = 5-yr FCF CAGR "
+           f"(capped {A.BASE_GROWTH_CAP:.0%}), bear/bull ∓{A.SPREAD:.0%} · "
            "Data: SEC filings + Yahoo Finance (free)")
 
 
@@ -87,10 +88,11 @@ def build_table(rows) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     for c in ["name", "price", "roic_7yr_avg", "roic_test", "erosion_ratio", "erosion_test",
               "valuation", "margin_of_safety", "iv_bear", "iv_base", "iv_bull",
+              "growth_bear", "growth_base", "growth_bull", "growth_basis",
               "implied_fcf_cagr_10y", "actual_fcf_cagr_5y", "revenue_cagr_5y", "ytd_fcf", "ytd_fcf_prior", "ytd_fcf_yoy", "ytd_period", "fcf_source", "notes"]:
         if c not in df:
             df[c] = None
-    num = ["price", "roic_7yr_avg", "erosion_ratio", "margin_of_safety", "iv_bear", "iv_base", "iv_bull",
+    num = ["growth_bear", "growth_base", "growth_bull", "price", "roic_7yr_avg", "erosion_ratio", "margin_of_safety", "iv_bear", "iv_base", "iv_bull",
            "implied_fcf_cagr_10y", "actual_fcf_cagr_5y", "revenue_cagr_5y", "ytd_fcf", "ytd_fcf_prior", "ytd_fcf_yoy"]
     df[num] = df[num].apply(pd.to_numeric, errors="coerce")
     df["notes"] = df["notes"].apply(lambda n: "; ".join(n) if isinstance(n, list) else (n or ""))
@@ -107,6 +109,10 @@ def build_table(rows) -> pd.DataFrame:
         "Valuation": df["valuation"],
         "Margin of safety %": df["margin_of_safety"] * 100,
         "IV bear": df["iv_bear"], "IV base": df["iv_base"], "IV bull": df["iv_bull"],
+        "Growth used (bear/base/bull)": [
+            "—" if pd.isna(b) else f"{a:.1%} / {b:.1%} / {c:.1%}"
+            for a, b, c in zip(df["growth_bear"], df["growth_base"], df["growth_bull"])],
+        "Growth basis": df["growth_basis"],
         "Market-implied 10-yr FCF CAGR %": df["implied_fcf_cagr_10y"] * 100,
         "Actual 5-yr FCF CAGR %*": df["actual_fcf_cagr_5y"] * 100,
         "Actual 5-yr revenue CAGR %*": df["revenue_cagr_5y"] * 100,
