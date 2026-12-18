@@ -303,14 +303,16 @@ def ytd_fcf_yoy(facts: dict):
         o0, n0 = _ytd(ocf, prior_end)
         if o0 is None or abs(n1 - n0) > 10:            # must be the same length of period
             continue
-        c1, c0 = (_ytd(capex, end)[0], _ytd(capex, prior_end)[0]) if capex else (0.0, 0.0)
-        if c1 is None or c0 is None:
-            continue
+        c1, c0 = (_ytd(capex, end)[0], _ytd(capex, prior_end)[0]) if capex else (None, None)
+        note = None
+        if c1 is None or c0 is None:        # capex under a company-specific tag SEC data
+            c1 = c0 = 0.0                   # doesn't expose: compare cash from operations
+            note = "YTD FCF excludes capex (not tagged in filings)"
         f1, f0 = o1 - abs(c1), o0 - abs(c0)
         months = round(n1 / 30.4)
         if f0 <= 0:
             return f1, f0, None, end, months, "YTD FCF YoY: last year's YTD FCF was negative"
-        return f1, f0, (f1 - f0) / f0, end, months, None
+        return f1, f0, (f1 - f0) / f0, end, months, note
     return None, None, None, None, None, "Couldn't match this year's YTD FCF to last year's"
 
 # ---- prices ------------------------------------------------------------------
@@ -444,7 +446,7 @@ def fetch(sec: SecClient, ticker: str, price_override: float | None = None, pric
     x.fcf, x.fcf_source = last["fcf"], f"FY{recent[-1]}"
     x.cash, x.debt, x.shares = last["cash"], last["debt"], last["shares"]
     if last["capex_missing"]:
-        x.notes.append("Capex not found in filings — FCF may be overstated")
+        x.notes.append("Capex not tagged in filings — FCF = operating cash flow (slightly overstated)")
     cover = _cover_shares(facts)
     if x.shares is None and cover:
         x.shares = cover

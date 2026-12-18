@@ -199,3 +199,15 @@ def test_price_falls_through_sources_and_fmp_needs_key():
     finally:
         D.PRICE_SOURCES[:] = old
         D._preferred.clear()
+
+
+def test_ytd_works_when_recent_capex_untagged_veev_style():
+    from engine.data import ytd_fcf_yoy
+    fx = sec_fixture()
+    g = fx["facts"]["us-gaap"]
+    for y, q in ((2025, [100, 120, 130]), (2026, [110, 150, 160])):
+        for i in range(3):
+            g["NetCashProvidedByUsedInOperatingActivities"]["units"]["USD"].append(
+                _fact(f"{y}-01-01", f"{y}-{['03-31','06-30','09-30'][i]}", sum(q[:i + 1]), form="10-Q"))
+    cur, prior, yoy, end, months, note = ytd_fcf_yoy(fx)     # capex only exists in old 10-Ks
+    assert (cur, prior, months) == (420, 350, 9) and round(yoy, 2) == 0.2 and "capex" in note
