@@ -255,6 +255,65 @@ def parse_facts(facts: dict) -> dict:
     return years
 
 
+# ---- latest quarter FCF vs same quarter last year ---------------------------
+def _periods(facts: dict, key: str) -> dict[tuple[date, date], float]:
+    """{(start, end): value} for every 10-Q/10-K duration fact, all concepts merged
+    (most-preferred concept wins; latest filing wins for restatements)."""
+    out, filed = {}, {}
+    for rank, c in enumerate(CONCEPTS[key]):
+        node = facts.get("facts", {}).get("us-gaap", {}).get(c)
+        if not node:
+            continue
+        for f in node.get("units", {}).get("USD", []):
+            form = str(f.get("form", ""))
+            if not (form.startswith("10-Q") or form.startswith("10-K")) or "start" not in f:
+                continue
+            k = (_d(f["start"]), _d(f["end"]))
+            if not 80 <= (k[1] - k[0]).days <= 380:
+                continue
+            tag = (-rank, f.get("filed", ""))
+            if k not in filed or tag > filed[k]:
+                out[k], filed[k] = float(f["val"]), tag
+    return out
+
+
+def _quarter(series: dict, end: date, tol=4):
+    """Value for the ~3-month quarter ending on `end`. Cash-flow statements in 10-Qs are
+    year-to-date, so a quarter is often YTD(this quarter) minus YTD(previous quarter)."""
+    at_end = [(k, v) for k, v in series.items() if abs((k[1] - end).days) <= tol]
+    for k, v in at_end:
+        if 80 <= (k[1] - k[0]).days <= 100:
+            return v
+    for (start, _), ytd in sorted(at_end, key=lambda kv: kv[0][1] - kv[0][0]):
+        for (s2, e2), prev in series.items():
+            if abs((s2 - start).days) <= tol and 80 <= (end - e2).days <= 100:
+                return ytd - prev
+    return None
+
+
+def quarterly_fcf_yoy(facts: dict):
+    """(latest quarter FCF, same quarter a year earlier, YoY change, quarter end, note)."""
+    ocf, capex = _periods(facts, "ocf"), _periods(facts, "capex")
+    if not ocf:
+        return None, None, None, None, "No quarterly cash-flow data"
+    ends = sorted({k[1] for k in ocf}, reverse=True)
+    for end in ends[:3]:                    # latest quarter we can actually compute
+        prior_end = next((e for e in ends if abs((end - e).days - 365) <= 10), None)
+        if prior_end is None:
+            continue
+        o1, o0 = _quarter(ocf, end), _quarter(ocf, prior_end)
+        if o1 is None or o0 is None:
+            continue
+        c1, c0 = (_quarter(capex, end), _quarter(capex, prior_end)) if capex else (0.0, 0.0)
+        if c1 is None or c0 is None:
+            continue
+        f1, f0 = o1 - abs(c1), o0 - abs(c0)
+        if f0 <= 0:
+            return f1, f0, None, end, "Qtr FCF YoY: prior-year quarter FCF was negative"
+        return f1, f0, (f1 - f0) / f0, end, None
+    return None, None, None, None, "Couldn't isolate the latest quarter's FCF"
+
+
 # ---- prices ------------------------------------------------------------------
 # Free quote sources often block cloud servers, so we try several in turn and
 # remember which one works for the rest of the run.
@@ -340,6 +399,9 @@ def fetch(sec: SecClient, ticker: str, price_override: float | None = None, pric
     x.roic_by_year = {y: yrs[y]["roic"] for y in recent}
     x.fcf_by_year = {y: yrs[y]["fcf"] for y in recent}
     x.revenue_by_year = {y: yrs[y]["revenue"] for y in recent}
+    x.qtr_fcf, x.qtr_fcf_prior, x.qtr_fcf_yoy, x.qtr_end, qnote = quarterly_fcf_yoy(facts)
+    if qnote:
+        x.notes.append(qnote)
     x.detail = {y: {k: (round(v, 1) if isinstance(v, float) else v)
                     for k, v in yrs[y].items() if k not in ("end", "capex_missing")} for y in recent}
     last = yrs[recent[-1]]

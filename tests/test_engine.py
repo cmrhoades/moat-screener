@@ -139,3 +139,48 @@ def test_revenue_cagr_uses_total_across_tag_switch():
     r = A.analyze(fetch(S(), "tst", price_fn=lambda t, c: 400.0))
     assert round(r["revenue_cagr_5y"] * 100, 1) == 8.0
     assert r["actual_fcf_cagr_5y"] is not None
+
+
+def _add_quarters(fx, fy_start_year, q_ocf, q_capex, filed):
+    """Add 10-Q year-to-date cash-flow facts (calendar fiscal year) for quarters given."""
+    g = fx["facts"]["us-gaap"]
+    ends = ["03-31", "06-30", "09-30"]
+    s = f"{fy_start_year}-01-01"
+    for i in range(len(q_ocf)):
+        e = f"{fy_start_year}-{ends[i]}"
+        for c, q in (("NetCashProvidedByUsedInOperatingActivities", q_ocf),
+                     ("PaymentsToAcquirePropertyPlantAndEquipment", q_capex)):
+            g[c]["units"]["USD"].append(_fact(s, e, sum(q[:i + 1]), form="10-Q", filed=filed))
+
+
+def test_quarterly_fcf_yoy_from_ytd_figures():
+    from engine.data import quarterly_fcf_yoy
+    fx = sec_fixture()
+    # 2025: Q1-Q3 OCF 100/120/130, capex 20/20/30 -> Q3 FCF 100
+    _add_quarters(fx, 2025, [100, 120, 130], [20, 20, 30], "2025-11-01")
+    # 2026: Q1-Q3 OCF 110/150/160, capex 20/30/35 -> Q3 FCF 125  (+25%)
+    _add_quarters(fx, 2026, [110, 150, 160], [20, 30, 35], "2026-11-01")
+    cur, prior, yoy, end, note = quarterly_fcf_yoy(fx)
+    assert (cur, prior, round(yoy, 4), end.isoformat(), note) == (125, 100, 0.25, "2026-09-30", None)
+
+
+def test_quarterly_fcf_q4_from_annual_minus_9_months():
+    from engine.data import quarterly_fcf_yoy
+    fx = {"facts": {"us-gaap": {
+        "NetCashProvidedByUsedInOperatingActivities": {"units": {"USD": [
+            _fact("2024-01-01", "2024-09-30", 300, form="10-Q"), _fact("2024-01-01", "2024-12-31", 420),
+            _fact("2025-01-01", "2025-09-30", 330, form="10-Q"), _fact("2025-01-01", "2025-12-31", 480)]}},
+        "PaymentsToAcquirePropertyPlantAndEquipment": {"units": {"USD": [
+            _fact("2024-01-01", "2024-09-30", 60, form="10-Q"), _fact("2024-01-01", "2024-12-31", 80),
+            _fact("2025-01-01", "2025-09-30", 60, form="10-Q"), _fact("2025-01-01", "2025-12-31", 90)]}}}}}
+    cur, prior, yoy, end, note = quarterly_fcf_yoy(fx)
+    assert (cur, prior, round(yoy, 2), end.isoformat()) == (120, 100, 0.2, "2025-12-31")
+
+
+def test_quarterly_negative_prior_gives_note():
+    from engine.data import quarterly_fcf_yoy
+    fx = sec_fixture()
+    _add_quarters(fx, 2025, [10], [50], "2025-05-01")
+    _add_quarters(fx, 2026, [80], [20], "2026-05-01")
+    cur, prior, yoy, end, note = quarterly_fcf_yoy(fx)
+    assert cur == 60 and prior == -40 and yoy is None and "negative" in note
