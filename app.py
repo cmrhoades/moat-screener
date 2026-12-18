@@ -85,7 +85,7 @@ def build_table(rows) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     for c in ["name", "price", "roic_7yr_avg", "roic_test", "erosion_ratio", "erosion_test",
               "valuation", "margin_of_safety", "iv_bear", "iv_base", "iv_bull",
-              "implied_fcf_cagr_10y", "actual_fcf_cagr_5y", "revenue_cagr_5y", "qtr_fcf_yoy", "qtr_end", "fcf_source", "notes"]:
+              "implied_fcf_cagr_10y", "actual_fcf_cagr_5y", "revenue_cagr_5y", "ytd_fcf", "ytd_fcf_prior", "ytd_fcf_yoy", "ytd_period", "fcf_source", "notes"]:
         if c not in df:
             df[c] = None
     df["notes"] = df["notes"].apply(lambda n: "; ".join(n) if isinstance(n, list) else (n or ""))
@@ -105,8 +105,10 @@ def build_table(rows) -> pd.DataFrame:
         "Market-implied 10-yr FCF CAGR %": df["implied_fcf_cagr_10y"] * 100,
         "Actual 5-yr FCF CAGR %": df["actual_fcf_cagr_5y"] * 100,
         "Actual 5-yr revenue CAGR %": df["revenue_cagr_5y"] * 100,
-        "Latest qtr FCF YoY %": df["qtr_fcf_yoy"] * 100,
-        "Latest qtr ended": df["qtr_end"],
+        "YTD period": df["ytd_period"],
+        "YTD FCF $M": df["ytd_fcf"] / 1e6,
+        "YTD FCF year ago $M": df["ytd_fcf_prior"] / 1e6,
+        "YTD FCF YoY %": df["ytd_fcf_yoy"] * 100,
         "FCF basis": df["fcf_source"],
         "Notes": df["notes"],
     })
@@ -136,8 +138,9 @@ if "results" in st.session_state:
     money = {c: "${:,.2f}" for c in ["Price", "IV bear", "IV base", "IV bull"]}
     pct = {c: "{:,.1f}%" for c in ["ROIC 7-yr avg %", "Margin of safety %",
                                     "Market-implied 10-yr FCF CAGR %", "Actual 5-yr FCF CAGR %",
-                                    "Actual 5-yr revenue CAGR %", "Latest qtr FCF YoY %"]}
-    styled = (view.style.format({**money, **pct, "Erosion ratio": "{:.2f}x"}, na_rep="—")
+                                    "Actual 5-yr revenue CAGR %", "YTD FCF YoY %"]}
+    millions = {c: "${:,.0f}" for c in ["YTD FCF $M", "YTD FCF year ago $M"]}
+    styled = (view.style.format({**money, **pct, **millions, "Erosion ratio": "{:.2f}x"}, na_rep="—")
               .map(_color, subset=["ROIC test (≥10%)", "Erosion test", "Valuation"]))
     st.dataframe(styled, width="stretch", hide_index=True, height=min(600, 40 + 35 * len(view)))
 

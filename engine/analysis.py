@@ -129,10 +129,11 @@ class Inputs:
     roic_by_year: dict = field(default_factory=dict)
     fcf_by_year: dict = field(default_factory=dict)
     revenue_by_year: dict = field(default_factory=dict)
-    qtr_fcf: float | None = None        # latest quarter's FCF
-    qtr_fcf_prior: float | None = None  # same quarter, prior year
-    qtr_fcf_yoy: float | None = None
-    qtr_end: object = None
+    ytd_fcf: float | None = None        # latest year-to-date FCF (from latest 10-Q/10-K)
+    ytd_fcf_prior: float | None = None  # same YTD period, prior year
+    ytd_fcf_yoy: float | None = None
+    ytd_end: object = None
+    ytd_months: int | None = None
     notes: list = field(default_factory=list)
     detail: dict = field(default_factory=dict)
 
@@ -154,8 +155,9 @@ def analyze(x: Inputs) -> dict:
     row["actual_fcf_cagr_5y"] = cagr
     if why:
         row["notes"].append("5-yr CAGR: " + why)
-    row["qtr_fcf"], row["qtr_fcf_prior"], row["qtr_fcf_yoy"] = x.qtr_fcf, x.qtr_fcf_prior, x.qtr_fcf_yoy
-    row["qtr_end"] = x.qtr_end.isoformat() if hasattr(x.qtr_end, "isoformat") else x.qtr_end
+    row["ytd_fcf"], row["ytd_fcf_prior"], row["ytd_fcf_yoy"] = x.ytd_fcf, x.ytd_fcf_prior, x.ytd_fcf_yoy
+    row["ytd_period"] = (f"{x.ytd_months} mo to {x.ytd_end.isoformat()}"
+                         if hasattr(x.ytd_end, "isoformat") else None)
     rcagr, rwhy = actual_cagr(x.revenue_by_year)
     row["revenue_cagr_5y"] = rcagr
     if rwhy and x.revenue_by_year:

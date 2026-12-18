@@ -10,7 +10,7 @@ Upload a spreadsheet of tickers → get one table with, for each stock:
 | Market-implied 10-yr FCF CAGR | Growth today's price requires (8% discount, 2.5% terminal) |
 | Actual 5-yr FCF CAGR | Free cash flow growth over the last 5 fiscal years |
 | Actual 5-yr revenue CAGR | Revenue growth over the last 5 fiscal years |
-| Latest qtr FCF YoY | Most recent quarter's FCF vs. the same quarter a year earlier (from 10-Q/10-K filings) |
+| YTD FCF YoY | Year-to-date FCF from the latest 10-Q/10-K vs. the same period a year earlier |
 
 **Free data, no account:** financials from SEC EDGAR (companies' 10-K filings), prices from Yahoo Finance (Stooq as backup). The only thing you enter is your email — the SEC asks every user of its data to identify themselves.
 
