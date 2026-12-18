@@ -223,9 +223,11 @@ def test_cagr_shortens_window_past_negative_start():
 
 
 def test_scenarios_from_actual_cagr():
-    sc = A.scenarios(0.15)
-    assert [round(sc[k][0], 4) for k in ("bear", "base", "bull")] == [0.105, 0.15, 0.195]
-    assert A.scenarios(0.315)["base"][0] == 0.15 and "capped" in A.scenarios(0.315)["_basis"]
+    sc = A.scenarios(0.10)
+    assert [round(sc[k][0], 4) for k in ("bear", "base", "bull")] == [0.07, 0.10, 0.13]
+    capped = A.scenarios(0.315)
+    assert [round(capped[k][0], 4) for k in ("bear", "base", "bull")] == [0.084, 0.12, 0.156]
+    assert A.scenarios(0.315)["base"][0] == 0.12 and "capped" in A.scenarios(0.315)["_basis"]
     assert A.scenarios(-0.05)["bull"][0] == 0.0
     assert A.scenarios(None)["base"] == (0.07, 0.025)
     # analyze uses them: 10%/yr FCF history -> base IV at 10% growth

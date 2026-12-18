@@ -4,7 +4,7 @@ Criteria (Nov 2026 version):
   ROIC test     : average ROIC over the last 7 fiscal years >= 10%
   Erosion test  : avg ROIC (most recent 5 yrs) >= 0.80 x avg ROIC (prior 5 yrs)
   Valuation     : 3-scenario DCF, price vs intrinsic value. Base growth = actual 5-yr
-                  FCF CAGR (0-15%), bear = base x 0.7, bull = base x 1.3
+                  FCF CAGR (0-12%), bear = base x 0.7, bull = base x 1.3
   Implied CAGR  : FCF growth the current price bakes in (8% discount, 2.5% terminal)
   Actual CAGR   : FCF growth over the last 5 fiscal years
   Revenue CAGR  : revenue growth over the last 5 fiscal years
@@ -24,7 +24,7 @@ DISCOUNT = 0.08
 # Valuation growth: base = the company's own actual 5-yr FCF CAGR (capped/floored),
 # bear = base x 0.7, bull = base x 1.3. Stocks with no usable CAGR use SCENARIOS below.
 SPREAD = 0.30
-BASE_GROWTH_CAP = 0.15
+BASE_GROWTH_CAP = 0.12
 BASE_GROWTH_FLOOR = 0.0
 TERMINALS = {"bear": 0.02, "base": 0.025, "bull": 0.03}
 SCENARIOS = {                # fallback — name: (10-yr FCF growth, terminal growth)
