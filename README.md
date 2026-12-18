@@ -9,6 +9,7 @@ Upload a spreadsheet of tickers → get one table with, for each stock:
 | Valuation | Price vs. bear/base/bull DCF (8% discount; 3%/7%/9.5% growth; 2%/2.5%/3% terminal) |
 | Market-implied 10-yr FCF CAGR | Growth today's price requires (8% discount, 2.5% terminal) |
 | Actual 5-yr FCF CAGR | Free cash flow growth over the last 5 fiscal years |
+| Actual 5-yr revenue CAGR | Revenue growth over the last 5 fiscal years |
 
 **Free data, no account:** financials from SEC EDGAR (companies' 10-K filings), prices from Yahoo Finance (Stooq as backup). The only thing you enter is your email — the SEC asks every user of its data to identify themselves.
 

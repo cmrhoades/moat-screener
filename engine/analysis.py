@@ -6,6 +6,7 @@ Criteria (Nov 2026 version):
   Valuation     : 3-scenario DCF (bear/base/bull), price vs intrinsic value
   Implied CAGR  : FCF growth the current price bakes in (8% discount, 2.5% terminal)
   Actual CAGR   : FCF growth over the last 5 fiscal years
+  Revenue CAGR  : revenue growth over the last 5 fiscal years
 """
 from __future__ import annotations
 
@@ -127,6 +128,7 @@ class Inputs:
     shares: float | None = None
     roic_by_year: dict = field(default_factory=dict)
     fcf_by_year: dict = field(default_factory=dict)
+    revenue_by_year: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
     detail: dict = field(default_factory=dict)
 
@@ -148,6 +150,10 @@ def analyze(x: Inputs) -> dict:
     row["actual_fcf_cagr_5y"] = cagr
     if why:
         row["notes"].append("5-yr CAGR: " + why)
+    rcagr, rwhy = actual_cagr(x.revenue_by_year)
+    row["revenue_cagr_5y"] = rcagr
+    if rwhy and x.revenue_by_year:
+        row["notes"].append("Revenue CAGR: " + rwhy.replace("FCF", "revenue"))
 
     row["valuation"], row["margin_of_safety"], row["implied_fcf_cagr_10y"] = "N/A", None, None
     for s in SCENARIOS:

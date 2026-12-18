@@ -122,3 +122,20 @@ def test_unknown_ticker_raises():
     import pytest
     with pytest.raises(LookupError):
         fetch(FakeSec(), "BAD")
+
+
+def test_revenue_cagr_uses_total_across_tag_switch():
+    """Revenue tagged 'Revenues' early, then a sub-total + total later: use the total."""
+    fx = sec_fixture()
+    g = fx["facts"]["us-gaap"]
+    for y in range(2015, 2027):
+        s, e, rev = f"{y-1}-02-01", f"{y}-01-31", 1000 * 1.08 ** (y - 2015)
+        tag = "Revenues" if y < 2021 else "RevenueFromContractWithCustomerExcludingAssessedTax"
+        g.setdefault(tag, {"units": {"USD": []}})["units"]["USD"].append(_fact(s, e, rev))
+        if y >= 2021:   # a smaller product-only line that must be ignored
+            g.setdefault("SalesRevenueGoodsNet", {"units": {"USD": []}})["units"]["USD"].append(_fact(s, e, rev / 3))
+    class S(FakeSec):
+        def facts(self, cik): return fx
+    r = A.analyze(fetch(S(), "tst", price_fn=lambda t, c: 400.0))
+    assert round(r["revenue_cagr_5y"] * 100, 1) == 8.0
+    assert r["actual_fcf_cagr_5y"] is not None

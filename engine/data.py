@@ -36,6 +36,9 @@ CONCEPTS = {
               "PaymentsToAcquireOtherPropertyPlantAndEquipment",
               "PaymentsForProceedsFromProductiveAssets"],
     "ebit": ["OperatingIncomeLoss"],
+    "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax",
+                "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet",
+                "SalesRevenueGoodsNet", "SalesRevenueServicesNet", "RevenuesNetOfInterestExpense"],
     "pretax": ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
                "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
                "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"],
@@ -64,7 +67,7 @@ CONCEPTS = {
                        "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
                        "WeightedAverageLimitedPartnershipUnitsOutstanding"],
 }
-DURATION = {"ocf", "capex", "ebit", "pretax", "tax", "net_income", "interest", "shares_diluted"}
+DURATION = {"ocf", "capex", "ebit", "revenue", "pretax", "tax", "net_income", "interest", "shares_diluted"}
 
 
 # ---- HTTP ------------------------------------------------------------------
@@ -138,6 +141,20 @@ def _annual_series(facts: dict, concept: str, duration: bool) -> dict[date, floa
     return out
 
 
+def _pick_max(facts, key):
+    """For revenue: companies tag both a total and sub-totals; the largest figure
+    for a period is the total, which also stays consistent across tag switches."""
+    out = {}
+    for c in CONCEPTS[key]:
+        for d, v in _annual_series(facts, c, True).items():
+            m = next((m for m in out if abs((d - m).days) <= 10), None)
+            if m is None:
+                out[d] = v
+            elif v > out[m]:
+                out[m] = v
+    return out
+
+
 def _pick(facts, key):
     """Merge all candidate concepts: companies often switch tags between years,
     so for each period use the most-preferred concept that has a value."""
@@ -198,7 +215,7 @@ def _fix_scale(value, reference):
 
 def parse_facts(facts: dict) -> dict:
     """Return per-fiscal-year metrics keyed by fiscal year (year of the FY end date)."""
-    s = {k: _pick(facts, k) for k in CONCEPTS}
+    s = {k: (_pick_max if k == "revenue" else _pick)(facts, k) for k in CONCEPTS}
     fy_ends = sorted(set(s["ocf"]) | set(s["ebit"]))
     years = {}
     for end in fy_ends:
@@ -233,7 +250,7 @@ def parse_facts(facts: dict) -> dict:
         years[end.year] = {
             "end": end, "fcf": fcf, "capex_missing": capex is None, "roic": roic,
             "cash": (g("cash") or 0) + (g("st_inv") or 0), "debt": debt,
-            "shares": g("shares_diluted"), "equity": eq,
+            "shares": g("shares_diluted"), "equity": eq, "revenue": g("revenue"),
         }
     return years
 
@@ -322,6 +339,7 @@ def fetch(sec: SecClient, ticker: str, price_override: float | None = None, pric
     recent = sorted(yrs)[-11:]
     x.roic_by_year = {y: yrs[y]["roic"] for y in recent}
     x.fcf_by_year = {y: yrs[y]["fcf"] for y in recent}
+    x.revenue_by_year = {y: yrs[y]["revenue"] for y in recent}
     x.detail = {y: {k: (round(v, 1) if isinstance(v, float) else v)
                     for k, v in yrs[y].items() if k not in ("end", "capex_missing")} for y in recent}
     last = yrs[recent[-1]]
